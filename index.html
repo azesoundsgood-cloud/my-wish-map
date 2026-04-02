@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>良心願望藏寶圖 - 互動版</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        body {
+            margin: 0; padding: 0;
+            background: radial-gradient(#d2b48c, #a68966);
+            font-family: serif;
+            display: flex; flex-direction: column;
+            height: 100vh; overflow: hidden;
+        }
+
+        header {
+            background: #fdf5e6;
+            padding: 15px;
+            border-bottom: 5px double #6e3a1d;
+            text-align: center;
+            z-index: 1000;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+        }
+
+        .input-box { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+        
+        input, textarea {
+            background: #fff;
+            border: 2px solid #8b4513;
+            padding: 8px;
+            border-radius: 5px;
+            font-family: serif;
+        }
+
+        button {
+            background: #b22222;
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            cursor: pointer;
+            font-weight: bold;
+            border-radius: 5px;
+            transition: 0.2s;
+        }
+
+        button:hover { background: #941a1a; }
+
+        #map {
+            flex: 1;
+            width: 100%;
+            background-color: #8b7355; 
+        }
+
+        /* 標記與氣球船樣式 */
+        .custom-x { font-size: 30px; color: #b22222; font-weight: bold; text-shadow: 1px 1px 2px black; text-align: center; }
+        .custom-ship { font-size: 40px; position: relative; text-align: center; }
+        .balloon { position: absolute; top: -25px; left: 10px; font-size: 25px; }
+
+        .leaflet-popup-content-wrapper { background: #fdf5e6; border: 2px solid #6e3a1d; border-radius: 0; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h2 style="margin:0 0 10px 0; color:#6e3a1d;">📜 藏寶圖：大家的良心願望</h2>
+    <div class="input-box">
+        <input type="text" id="name" placeholder="探險家姓名">
+        <textarea id="wish" placeholder="在此寫下願望..."></textarea>
+        <button id="submitBtn">埋下寶藏</button>
+    </div>
+</header>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script type="module">
+  // 1. 載入 Firebase 模組
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+  import { getFirestore, collection, addDoc, onSnapshot, query } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+  // 2. 你的 Firebase 設定 (我已經幫你填好大部分了)
+  const firebaseConfig = {
+  apiKey: "AIzaSyAmS2H3icd9nVbZTt5SpYUOARfkjW8c8xc",
+  authDomain: "mywishmap-577a0.firebaseapp.com",
+  projectId: "mywishmap-577a0",
+  storageBucket: "mywishmap-577a0.firebasestorage.app",
+  messagingSenderId: "626918368154",
+  appId: "1:626918368154:web:532a2cdc4e8dfd60dd9023",
+  measurementId: "G-RQ41QP0DVV"
+};
+
+  // 3. 啟動 Firebase 與資料庫
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const wishesCol = collection(db, "wishes");
+
+  // 4. 地圖初始化
+  const map = L.map('map', {
+      crs: L.CRS.Simple,
+      minZoom: -1,
+      maxZoom: 2,
+      zoomControl: true
+  }).setView([500, 500], 0);
+
+  // 繪製島嶼
+  const islandCoords = [
+      [400, 300], [450, 250], [550, 250], [600, 350], [650, 450], 
+      [600, 600], [500, 650], [350, 600], [300, 450], [400, 300]
+  ];
+  L.polygon(islandCoords, {
+      color: '#4b3621',
+      weight: 5,
+      fillColor: '#e3d3ad',
+      fillOpacity: 1
+  }).addTo(map);
+
+  // 放置氣球船
+  const shipIcon = L.divIcon({
+      className: 'custom-ship',
+      html: '<span class="balloon">🎈😊</span>⛵',
+      iconSize: [60, 60],
+      iconAnchor: [30, 30]
+  });
+  L.marker([320, 620], { icon: shipIcon }).addTo(map);
+
+  // 5. 即時讀取資料庫：當有人送出願望，地圖會自動更新
+  onSnapshot(query(wishesCol), (snapshot) => {
+    snapshot.docChanges().forEach((change) => {
+      if (change.type === "added") {
+        const data = change.doc.data();
+        const xIcon = L.divIcon({ className: 'custom-x', html: '✕' });
+        L.marker([data.lat, data.lng], { icon: xIcon })
+          .addTo(map)
+          .bindPopup(`<b>${data.name} 的寶藏：</b><br>${data.wish}`);
+      }
+    });
+  });
+
+  // 6. 按鈕點擊事件：儲存願望到雲端
+  document.getElementById('submitBtn').addEventListener('click', async () => {
+    const name = document.getElementById('name').value;
+    const wish = document.getElementById('wish').value;
+
+    if (!name || !wish) {
+        alert("探險家，請先填寫大名與願望！");
+        return;
+    }
+
+    // 隨機在島嶼範圍內產生位置
+    const lat = 350 + Math.random() * 250;
+    const lng = 300 + Math.random() * 300;
+
+    try {
+      // 將資料傳送到 Firebase
+      await addDoc(wishesCol, {
+        name: name,
+        wish: wish,
+        lat: lat,
+        lng: lng,
+        timestamp: Date.now()
+      });
+
+      // 清空輸入框
+      document.getElementById('name').value = "";
+      document.getElementById('wish').value = "";
+      
+    } catch (e) {
+      console.error("錯誤細節：", e);
+      alert("埋藏失敗！請確認 Firebase 的 Rules (規則) 是否已改為 true 並發佈。");
+    }
+  });
+</script>
+
+</body>
+</html>
